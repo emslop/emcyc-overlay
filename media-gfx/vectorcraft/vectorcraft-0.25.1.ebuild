@@ -4,7 +4,7 @@
 EAPI=8
 
 RUST_MIN_VER="1.95"
-inherit cargo
+inherit cargo xdg
 
 DESCRIPTION="Open-source vector art editor written in pure Rust"
 HOMEPAGE="https://github.com/storytold/vectorcraft"
@@ -13,7 +13,7 @@ SRC_URI="https://github.com/storytold/vectorcraft/archive/refs/tags/v${PV}.tar.g
 LICENSE="|| ( MIT Apache-2.0 )"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="+mcp"
+IUSE="mcp"
 
 # Cargo.toml pins git dependencies and [patch.crates-io] forks of egui, winit
 # and craft-libs by rev; crates are fetched from Cargo.lock at unpack time.
@@ -66,5 +66,14 @@ src_compile() {
 src_install() {
 	dobin "$(cargo_target_dir)/vectorcraft"
 	use mcp && dobin "$(cargo_target_dir)/vectorcraft-cli"
+
+	local app_id=ai.storyteller.vectorcraft
+	insinto /usr/share/applications
+	doins "packaging/linux/${app_id}.desktop"
+	insinto /usr/share/mime/packages
+	newins "packaging/linux/${app_id}.mime.xml" "${app_id}.xml"
+	insinto /usr/share/icons
+	doins -r assets/app-icon/hicolor
+
 	dodoc README.md
 }
