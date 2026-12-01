@@ -13,7 +13,6 @@ SRC_URI="https://github.com/storytold/vectorcraft/archive/refs/tags/v${PV}.tar.g
 LICENSE="|| ( MIT Apache-2.0 )"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="mcp"
 
 # Cargo.toml pins git dependencies and [patch.crates-io] forks of egui, winit
 # and craft-libs by rev; crates are fetched from Cargo.lock at unpack time.
@@ -30,6 +29,9 @@ BDEPEND="
 "
 
 QA_FLAGS_IGNORED="usr/bin/vectorcraft usr/bin/vectorcraft-cli"
+
+# Release date of v${PV}, substituted for @DATE@ in the AppStream template.
+VECTORCRAFT_RELEASE_DATE="2026-11-30"
 
 src_unpack() {
 	default
@@ -58,22 +60,27 @@ src_compile() {
 	# files; point it at the crate's own xml/ directory.
 	export LOCKSTEP_XML_PATH="${ECARGO_VENDOR}/atspi-common/xml"
 
-	local -a pkgs=( --package vectorcraft )
-	use mcp && pkgs+=( --package vectorcraft-cli )
-	cargo_src_compile "${pkgs[@]}"
+	cargo_src_compile --package vectorcraft --package vectorcraft-cli
 }
 
 src_install() {
 	dobin "$(cargo_target_dir)/vectorcraft"
-	use mcp && dobin "$(cargo_target_dir)/vectorcraft-cli"
+	dobin "$(cargo_target_dir)/vectorcraft-cli"
 
 	local app_id=ai.storyteller.vectorcraft
 	insinto /usr/share/applications
 	doins "packaging/linux/${app_id}.desktop"
 	insinto /usr/share/mime/packages
 	newins "packaging/linux/${app_id}.mime.xml" "${app_id}.xml"
+	insinto /usr/share/thumbnailers
+	doins "packaging/linux/${app_id}.thumbnailer"
 	insinto /usr/share/icons
 	doins -r assets/app-icon/hicolor
+
+	sed -e "s/@VERSION@/${PV}/g" -e "s/@DATE@/${VECTORCRAFT_RELEASE_DATE}/g" \
+		"packaging/linux/${app_id}.metainfo.xml.in" > "${T}/${app_id}.metainfo.xml" || die
+	insinto /usr/share/metainfo
+	doins "${T}/${app_id}.metainfo.xml"
 
 	dodoc README.md
 }
