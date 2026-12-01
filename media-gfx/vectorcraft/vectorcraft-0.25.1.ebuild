@@ -13,7 +13,7 @@ SRC_URI="https://github.com/storytold/vectorcraft/archive/refs/tags/v${PV}.tar.g
 LICENSE="|| ( MIT Apache-2.0 )"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="+mcp"
+IUSE="mcp"
 
 # Cargo.toml pins git dependencies and [patch.crates-io] forks of egui, winit
 # and craft-libs by rev; crates are fetched from Cargo.lock at unpack time.
@@ -33,9 +33,23 @@ QA_FLAGS_IGNORED="usr/bin/vectorcraft usr/bin/vectorcraft-cli"
 
 src_unpack() {
 	default
+
+	# cargo_gen_config forces [net] offline = true, so fetch first with a
+	# separate CARGO_HOME, vendor registry crates, then generate the config.
+	# Same scheme as cargo_live_src_unpack.
+	local fetchhome="${WORKDIR}/cargo_fetch"
+	mkdir -p "${fetchhome}" "${ECARGO_VENDOR}" || die
+
+	pushd "${S}" >/dev/null || die
+	CARGO_HOME="${fetchhome}" "${CARGO}" fetch --locked || die "cargo fetch failed"
+	CARGO_HOME="${fetchhome}" "${CARGO}" vendor --locked "${ECARGO_VENDOR}" >/dev/null \
+		|| die "cargo vendor failed"
+	popd >/dev/null || die
+
 	cargo_gen_config
-	cd "${S}" || die
-	cargo fetch --locked || die "cargo fetch failed"
+
+	# git dependencies are resolved from the checkouts cargo made while fetching
+	ln -s "${fetchhome}/git" "${ECARGO_HOME}/git" || die
 }
 
 src_compile() {
