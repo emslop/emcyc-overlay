@@ -4,7 +4,7 @@
 EAPI=8
 
 RUST_MIN_VER="1.95"
-inherit cargo xdg
+inherit cargo multiprocessing xdg
 
 DESCRIPTION="Open-source PDF reader and editor written in Rust"
 HOMEPAGE="https://github.com/storytold/pdfcraft"
@@ -14,7 +14,7 @@ LICENSE="|| ( MIT Apache-2.0 )"
 SLOT="0"
 KEYWORDS="~amd64"
 
-# Pinned Git dependencies are fetched before generating the offline config.
+# Dependencies are fetched from Cargo.lock at unpack time.
 RESTRICT="network-sandbox test"
 
 RDEPEND="
@@ -32,25 +32,28 @@ PDFCRAFT_RELEASE_DATE="2026-12-01"
 
 src_unpack() {
 	default
-	local fetchhome="${WORKDIR}/cargo_fetch"
-	mkdir -p "${fetchhome}" "${ECARGO_VENDOR}" || die
+
+	# Cargo.lock holds two winprint 0.2.1 git sources, which `cargo vendor`
+	# rejects. Keep cargo's own fetch cache and build offline against it.
+	mkdir -p "${WORKDIR}/cargo_fetch" || die
 	pushd "${S}" >/dev/null || die
-	CARGO_HOME="${fetchhome}" "${CARGO}" fetch --locked || die "cargo fetch failed"
-	CARGO_HOME="${fetchhome}" "${CARGO}" vendor --locked "${ECARGO_VENDOR}" >/dev/null \
-		|| die "cargo vendor failed"
+	CARGO_HOME="${WORKDIR}/cargo_fetch" "${CARGO}" fetch --locked \
+		|| die "cargo fetch failed"
 	popd >/dev/null || die
-	cargo_gen_config
-	ln -s "${fetchhome}/git" "${ECARGO_HOME}/git" || die
 }
 
 src_compile() {
 	# Use atspi-common's XML rather than a directory found through cwd.
-	export LOCKSTEP_XML_PATH="${ECARGO_VENDOR}/atspi-common/xml"
-	cargo_src_compile --package pdfcraft --package pdfcraft-cli
+	export LOCKSTEP_XML_PATH="$(echo "${WORKDIR}"/cargo_fetch/registry/src/*/atspi-common-*/xml)"
+
+	export CARGO_HOME="${WORKDIR}/cargo_fetch"
+	export CARGO_TARGET_DIR="${WORKDIR}/target"
+	"${CARGO}" build --release --locked --offline --jobs "$(makeopts_jobs)" \
+		--package pdfcraft --package pdfcraft-cli || die "cargo build failed"
 }
 
 src_install() {
-	dobin "$(cargo_target_dir)/pdfcraft" "$(cargo_target_dir)/pdfcraft-cli"
+	dobin "${WORKDIR}/target/release/pdfcraft" "${WORKDIR}/target/release/pdfcraft-cli"
 
 	local app_id=ai.storyteller.pdfcraft
 	insinto /usr/share/applications
