@@ -1,0 +1,51 @@
+# Copyright 1999-2026 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+EAPI=8
+
+RUST_MIN_VER="1.95"
+inherit cargo
+
+DESCRIPTION="Open-source vector art editor written in pure Rust"
+HOMEPAGE="https://github.com/storytold/vectorcraft"
+SRC_URI="https://github.com/storytold/vectorcraft/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"
+
+LICENSE="|| ( MIT Apache-2.0 )"
+SLOT="0"
+KEYWORDS="~amd64"
+IUSE="mcp"
+
+# Cargo.toml pins git dependencies and [patch.crates-io] forks of egui, winit
+# and craft-libs by rev; crates are fetched from Cargo.lock at unpack time.
+RESTRICT="network-sandbox test"
+
+RDEPEND="
+	dev-libs/wayland
+	media-libs/vulkan-loader
+	x11-libs/libxkbcommon
+"
+BDEPEND="
+	dev-vcs/git
+	virtual/pkgconfig
+"
+
+QA_FLAGS_IGNORED="usr/bin/vectorcraft usr/bin/vectorcraft-cli"
+
+src_unpack() {
+	default
+	cargo_gen_config
+	cd "${S}" || die
+	cargo fetch --locked || die "cargo fetch failed"
+}
+
+src_compile() {
+	local -a pkgs=( --package vectorcraft )
+	use mcp && pkgs+=( --package vectorcraft-cli )
+	cargo_src_compile "${pkgs[@]}"
+}
+
+src_install() {
+	dobin "$(cargo_target_dir)/vectorcraft"
+	use mcp && dobin "$(cargo_target_dir)/vectorcraft-cli"
+	dodoc README.md
+}

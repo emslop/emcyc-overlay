@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>emslop@gentoo.local</email>
+		<name>emcyc-overlay</name>
+	</maintainer>
+	<use>
+		<flag name="mcp">Install <pkg>vectorcraft-cli</pkg>, the command line tool that runs the MCP server (stdio) and headless batch jobs</flag>
+	</use>
+	<upstream>
+		<bugs-to>https://github.com/storytold/vectorcraft/issues</bugs-to>
+		<remote-id type="github">storytold/vectorcraft</remote-id>
+	</upstream>
+</pkgmetadata>
