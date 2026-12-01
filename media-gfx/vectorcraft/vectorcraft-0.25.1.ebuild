@@ -13,7 +13,7 @@ SRC_URI="https://github.com/storytold/vectorcraft/archive/refs/tags/v${PV}.tar.g
 LICENSE="|| ( MIT Apache-2.0 )"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="+mcp"
+IUSE="mcp"
 
 # Cargo.toml pins git dependencies and [patch.crates-io] forks of egui, winit
 # and craft-libs by rev; crates are fetched from Cargo.lock at unpack time.
@@ -53,6 +53,11 @@ src_unpack() {
 }
 
 src_compile() {
+	# atspi-common's #[validate] macro (zbus-lockstep-macros) scans an XML
+	# directory relative to rustc's cwd (${S}) and panics on extensionless
+	# files; point it at the crate's own xml/ directory.
+	export LOCKSTEP_XML_PATH="${ECARGO_VENDOR}/atspi-common/xml"
+
 	local -a pkgs=( --package vectorcraft )
 	use mcp && pkgs+=( --package vectorcraft-cli )
 	cargo_src_compile "${pkgs[@]}"
