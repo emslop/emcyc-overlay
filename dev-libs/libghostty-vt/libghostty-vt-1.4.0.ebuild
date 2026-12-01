@@ -50,8 +50,6 @@ src_configure() {
 		-Demit-terminfo=false
 		-Dapp-runtime=none
 		-Di18n=false
-		-Doptimize=fast
-		-Dcpu=baseline
 		-Dversion-string="${GHOSTTY_VERSION}"
 		-Dlib-version-string=0.1.0-dev+83fb95624b0439ee660c2679b43b38c8b63769cd
 		-Dstrip=false
