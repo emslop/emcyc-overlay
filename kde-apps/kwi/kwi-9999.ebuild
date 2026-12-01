@@ -21,7 +21,8 @@ DEPEND="
 	>=dev-qt/qtsvg-${QTMIN}:6
 	>=dev-libs/kirigami-addons-1.11:6
 	>=dev-libs/kirigami-app-components-1.1:6
-	>=dev-libs/libghostty-vt-1.4.0
+	>=dev-libs/libghostty-vt-1.0.1
+	<dev-libs/libghostty-vt-1.4.0
 	>=kde-frameworks/kconfig-${KFMIN}:6
 	>=kde-frameworks/kcoreaddons-${KFMIN}:6
 	>=kde-frameworks/kdbusaddons-${KFMIN}:6

@@ -1,0 +1,45 @@
+name: Update Craft Manifests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: craft-maintenance-bot
+  cancel-in-progress: false
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/emslop/gentoo-ci:latest
+    steps:
+      - name: Trust workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@v4
+        with:
+          ref: bot
+      - name: Generate Manifests and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export DISTDIR="$(mktemp -d)"
+          packages=(media-gfx/vectorcraft media-gfx/photocraft app-office/pdfcraft)
+          for package in "${packages[@]}"; do
+            file=$(find "$package" -maxdepth 1 -name '*.ebuild' | sort -V | tail -1)
+            [[ -n "$file" ]]
+            ebuild "$file" manifest
+            [[ -s "$package/Manifest" ]] || { echo "::error::Empty $package/Manifest"; exit 1; }
+            git add "$package/Manifest"
+          done
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo "Manifests are already up to date"
+            exit 0
+          fi
+          git commit -m "Craft packages: regenerate Manifests"
+          git push origin bot
