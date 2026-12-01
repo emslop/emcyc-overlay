@@ -13,7 +13,7 @@ SRC_URI="https://github.com/storytold/vectorcraft/archive/refs/tags/v${PV}.tar.g
 LICENSE="|| ( MIT Apache-2.0 )"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="mcp"
+IUSE="+mcp"
 
 # Cargo.toml pins git dependencies and [patch.crates-io] forks of egui, winit
 # and craft-libs by rev; crates are fetched from Cargo.lock at unpack time.
