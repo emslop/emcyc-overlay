@@ -1,0 +1,51 @@
+name: Check Craft updates
+
+on:
+  schedule:
+    - cron: "20 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: craft-maintenance-bot
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bot
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check release versions and update ebuilds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/scripts/update-craft.py
+      - name: Commit bumps
+        id: bump
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add media-gfx/vectorcraft/*.ebuild media-gfx/photocraft/*.ebuild app-office/pdfcraft/*.ebuild
+          if git diff --cached --quiet; then
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --cached --check
+          git commit -m "Craft packages: bump to latest releases"
+          git push origin bot
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+      - name: Trigger Manifest regeneration
+        if: steps.bump.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/workflows/update-craft-manifests.yml/dispatches -f ref=bot
