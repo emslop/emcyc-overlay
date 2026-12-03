@@ -43,7 +43,6 @@ IUSE="dbus enchant +fonts +pango +recognition screencast +translation wayland we
 REQUIRED_USE="translation? ( recognition )"
 
 CDEPEND="
-	!net-im/ayugram-desktop
 	!net-im/telegram-desktop-bin
 	app-arch/lz4:=
 	dev-cpp/abseil-cpp:=
