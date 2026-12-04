@@ -174,6 +174,16 @@ src_prepare() {
 	sed -e '/find_package(xxHash /d' -i cmake/external/xxhash/CMakeLists.txt || die
 	sed -e '/find_package(minizip /d' -i cmake/external/minizip/CMakeLists.txt || die
 
+	# CTranslate2 picks the ISA of its CPU kernels from the compiler's predefined
+	# macros and builds one copy per ISA with explicit -mavx/-mavx2/-mavx512*
+	# flags. With -march=<cpu> in CXXFLAGS every copy becomes the same ISA and
+	# linking fails (undefined CpuIsa::GENERIC and CpuIsa::AVX symbols), so drop
+	# the ISA selecting flags for CTranslate2 and sentencepiece only.
+	grep -q 'function(freshgram_add_translate)' Telegram/cmake/lib_translate_local.cmake \
+		|| die 'Stale CTranslate2 flags workaround, remove me'
+	sed -e '/function(freshgram_add_translate)/a\        string(REGEX REPLACE "-m(arch|tune|cpu)=[^ ]+|-m(no-)?(avx[0-9a-z_-]*|fma|f16c|bmi2?|sse[0-9a-z._-]*|popcnt)" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")' \
+		-i Telegram/cmake/lib_translate_local.cmake || die
+
 	# Keep only bundled libraries that have no suitable system package
 	local keep=(
 		cmark-gfm  # Patched, not maintained by upstream anymore
