@@ -10,6 +10,12 @@ inherit git-r3 xdg cmake python-any-r1 optfeature flag-o-matic toolchain-funcs
 DESCRIPTION="Telegram Desktop fork with AyuGram features, security and local recognition"
 HOMEPAGE="https://github.com/Snowy-Fluffy/freshGram"
 
+# Plugin runtime pins, keep in sync with Telegram/plugins_host/runtime/build_bundle.sh
+WASMTIME_PV="50.0.1"
+CPYTHON_PV="3.14.7"
+# Bump on every change of the runtime contents (index revision, 1..1000000)
+RUNTIME_REVISION=1
+
 # No source tarball with submodules is published upstream, so fetch the
 # release commit (tag v${PV}) with its submodules through git-r3.
 EGIT_REPO_URI="https://github.com/Snowy-Fluffy/freshGram.git"
@@ -36,10 +42,19 @@ EGIT_SUBMODULES=(
 	'-Telegram/ThirdParty/fcitx5-qt'
 )
 
+# Prebuilt Wasmtime C API and CPython for WASI, pinned by upstream
+# (Telegram/plugins_host/runtime/wasmtime_pins.txt and build_bundle.sh)
+SRC_URI="
+	plugins? (
+		https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_PV}/wasmtime-v${WASMTIME_PV}-x86_64-linux-c-api.tar.xz
+		https://github.com/brettcannon/cpython-wasi-build/releases/download/v${CPYTHON_PV}/python-${CPYTHON_PV}-wasi_sdk-24.zip
+	)
+"
+
 LICENSE="BSD GPL-3-with-openssl-exception LGPL-2+"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="dbus enchant +fonts +pango +recognition screencast +translation wayland webkit +X"
+IUSE="dbus enchant +fonts +pango +plugins +recognition screencast +translation wayland webkit +X"
 REQUIRED_USE="translation? ( recognition )"
 
 CDEPEND="
@@ -85,6 +100,7 @@ DEPEND="${CDEPEND}
 	>=dev-cpp/ms-gsl-4.1.0
 	dev-cpp/range-v3
 	>=dev-libs/protobuf-21.12
+	plugins? ( virtual/zlib:= )
 "
 BDEPEND="
 	${PYTHON_DEPS}
@@ -93,6 +109,10 @@ BDEPEND="
 	dev-qt/qtshadertools
 	>=dev-util/gdbus-codegen-2.80.5-r1
 	virtual/pkgconfig
+	plugins? (
+		app-arch/unzip
+		app-arch/xz-utils
+	)
 	webkit? ( wayland? ( dev-util/wayland-scanner ) )
 "
 # NOTE: dev-cpp/expected-lite used indirectly by a dev-cpp/cppgir header file
@@ -116,11 +136,25 @@ pkg_pretend() {
 	fi
 }
 
+src_unpack() {
+	git-r3_src_unpack
+
+	if use plugins; then
+		cd "${WORKDIR}" || die
+		unpack "wasmtime-v${WASMTIME_PV}-x86_64-linux-c-api.tar.xz"
+		mkdir cpython-wasi || die
+		cd cpython-wasi || die
+		unpack "python-${CPYTHON_PV}-wasi_sdk-24.zip"
+	fi
+}
+
 src_prepare() {
 	# Happily fail if libraries aren't found, except in the in-tree ML
-	# libraries, which rely on optional find_package() probing.
+	# libraries, which rely on optional find_package() probing, and in the
+	# standalone plugin host project.
 	find -type f \( -name 'CMakeLists.txt' -o -name '*.cmake' \) \
 		\! -path './cmake/external/qt/package.cmake' \
+		\! -path './Telegram/plugins_host/*' \
 		\! -path './Telegram/ThirdParty/CTranslate2/*' \
 		\! -path './Telegram/ThirdParty/sentencepiece/*' \
 		\! -path './Telegram/ThirdParty/whisper.cpp/*' \
@@ -198,6 +232,46 @@ src_prepare() {
 	cmake_src_prepare
 }
 
+# Builds the sandboxed plugin host and fgpl_tool, packs the plugin runtime
+# bundle and signs its index with a throwaway key. The public half of that key
+# is compiled into the app (FRESHGRAM_RUNTIME_KEY); the private half stays in
+# ${WORKDIR} and is discarded, so only the runtime built here is trusted.
+freshgram_build_runtime() {
+	local wasmtime="${WORKDIR}/wasmtime-v${WASMTIME_PV}-x86_64-linux-c-api"
+	local host_build="${WORKDIR}/plugins_host_build"
+	local out="${WORKDIR}/plugins_runtime"
+	local tool="${host_build}/fgpl_tool"
+
+	local mycmakeargs=(
+		-DFGPL_BUILD_TESTS=OFF
+		-DFGPL_WASMTIME_DIR="${wasmtime}"
+	)
+	CMAKE_USE_DIR="${S}/Telegram/plugins_host" BUILD_DIR="${host_build}" \
+		cmake_src_configure
+	BUILD_DIR="${host_build}" cmake_build fgpl_tool fgpl_plugin_host
+
+	mkdir -p "${out}/stage/python" "${out}/stage/sdk" || die
+	cp "${WORKDIR}/cpython-wasi/python.wasm" "${out}/stage/python/" || die
+	cp -r "${WORKDIR}/cpython-wasi/lib" "${out}/stage/python/lib" || die
+	cp -r "${S}/Telegram/plugins_sdk/python/freshgram" "${out}/stage/sdk/freshgram" || die
+	find "${out}/stage" -name __pycache__ -type d -prune -exec rm -r {} + || die
+	find "${out}/stage" -name '*.pyc' -delete || die
+	$(tc-getSTRIP) -o "${out}/stage/fgpl_plugin_host" "${host_build}/fgpl_plugin_host" || die
+	chmod 755 "${out}/stage/fgpl_plugin_host" || die
+
+	pushd "${out}" >/dev/null || die
+	FRESHGRAM_RUNTIME_PUBKEY=$("${tool}" keygen runtime | sed -n 's/^public key: *//p')
+	[[ -n ${FRESHGRAM_RUNTIME_PUBKEY} ]] || die "could not generate the runtime key"
+	local packed
+	packed=$("${tool}" pack-runtime stage runtime-linux-x86_64.zip) || die
+	local entry=${packed#wrote runtime-linux-x86_64.zip: }
+	printf '{"schema":1,"revision":%d,"minRevision":1,"host":1,"wasmtime":"%s","python":"%s","revoked":[],"bundles":{"linux-x86_64":{"post":1,%s}}}\n' \
+		"${RUNTIME_REVISION}" "${WASMTIME_PV}" "${CPYTHON_PV}" "${entry}" \
+		> runtime.unsigned.json || die
+	"${tool}" sign-runtime runtime.unsigned.json runtime.key runtime.json || die
+	popd >/dev/null || die
+}
+
 src_configure() {
 	# Having user paths sneak into the build environment through the
 	# XDG_DATA_DIRS variable causes all sorts of weirdness with cppgir:
@@ -271,14 +345,19 @@ src_configure() {
 		)
 	fi
 
-	# Base64 ed25519 public key verifying the downloadable plugin runtime
-	# index. Upstream injects it from CI only and does not publish it in the
-	# repository; without it, plugin downloads are refused at runtime.
-	# Set MY_FRESHGRAM_RUNTIME_KEY in /etc/portage/env/net-im/freshgram-desktop
-	if [[ -n ${MY_FRESHGRAM_RUNTIME_KEY} ]]; then
+	# Plugin runtime. Upstream injects its signing key from CI only and does
+	# not publish it, so by default (USE=plugins) a runtime is built and signed
+	# here and installed next to the app. Without USE=plugins, a key of the
+	# upstream runtime channel can be given in MY_FRESHGRAM_RUNTIME_KEY
+	# (/etc/portage/env/net-im/freshgram-desktop) to download it at runtime.
+	if use plugins; then
+		freshgram_build_runtime
+		mycmakeargs+=(
+			-DFRESHGRAM_RUNTIME_KEY="${FRESHGRAM_RUNTIME_PUBKEY}"
+			-DFRESHGRAM_RUNTIME_DIR="${EPREFIX}/usr/share/${PN}/runtime"
+		)
+	elif [[ -n ${MY_FRESHGRAM_RUNTIME_KEY} ]]; then
 		mycmakeargs+=( -DFRESHGRAM_RUNTIME_KEY="${MY_FRESHGRAM_RUNTIME_KEY}" )
-	else
-		ewarn "MY_FRESHGRAM_RUNTIME_KEY is not set: plugin downloads will not work"
 	fi
 
 	cmake_src_configure
@@ -290,6 +369,16 @@ src_compile() {
 	cmake_build $("${CMAKE_BINARY}" --build "${BUILD_DIR}" -t help | sed -n '/^[^/]*_cppgir:/s/:.*//p')
 	cmake_build
 	cmake_build  # Just in case, should say "no work to do"
+}
+
+src_install() {
+	cmake_src_install
+
+	if use plugins; then
+		insinto "/usr/share/${PN}/runtime"
+		doins "${WORKDIR}/plugins_runtime/runtime.json"
+		doins "${WORKDIR}/plugins_runtime/runtime-linux-x86_64.zip"
+	fi
 }
 
 pkg_postinst() {
