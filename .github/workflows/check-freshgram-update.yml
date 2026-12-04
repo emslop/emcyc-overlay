@@ -1,0 +1,101 @@
+name: Check freshgram-desktop update
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: freshgram-update
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bot
+          fetch-depth: 0
+
+      - name: Check latest freshGram release
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest=$(curl -fsSL \
+            https://api.github.com/repos/Snowy-Fluffy/freshGram/releases/latest \
+            | jq -er '.tag_name | strings | select(length > 0) | ltrimstr("v")')
+          [[ $latest =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Unsupported release version"; exit 1; }
+          commit=$(curl -fsSL \
+            "https://api.github.com/repos/Snowy-Fluffy/freshGram/commits/v${latest}" \
+            | jq -er '.sha | strings | select(test("^[0-9a-f]{40}$"))')
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Detect current ebuild version
+        id: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=$(find net-im/freshgram-desktop -maxdepth 1 -type f \
+            -name 'freshgram-desktop-*.ebuild' ! -name 'freshgram-desktop-9999*.ebuild' | sort -V | tail -1)
+          version=${file##*/}
+          version=${version#freshgram-desktop-}
+          version=${version%.ebuild}
+          [[ -f $file && $version =~ ^[0-9]+(\.[0-9]+)*(-r[0-9]+)?$ ]] || { echo "::error::Invalid current ebuild"; exit 1; }
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "version=${version%-r*}" >> "$GITHUB_OUTPUT"
+
+      - name: Compare versions
+        id: compare
+        env:
+          CURRENT: ${{ steps.current.outputs.version }}
+          LATEST: ${{ steps.release.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          def version(value):
+              parts = [int(part) for part in value.split(".")]
+              while parts and parts[-1] == 0:
+                  parts.pop()
+              return tuple(parts)
+          print("newer=" + str(version(os.environ["LATEST"]) > version(os.environ["CURRENT"])).lower())
+          PY
+
+      - name: Rename ebuild, pin the new commit and commit bump to bot branch
+        if: steps.compare.outputs.newer == 'true'
+        env:
+          CURRENT_FILE: ${{ steps.current.outputs.file }}
+          VERSION: ${{ steps.release.outputs.version }}
+          COMMIT: ${{ steps.release.outputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          target="net-im/freshgram-desktop/freshgram-desktop-${VERSION}.ebuild"
+          [[ ! -e $target ]] || { echo "::error::Target ebuild already exists"; exit 1; }
+          git mv -- "$CURRENT_FILE" "$target"
+          # The ebuild fetches a pinned commit, so it has to move together with the version.
+          sed -i -E "s/^EGIT_COMMIT=\"[0-9a-f]{40}\"$/EGIT_COMMIT=\"${COMMIT}\"/" "$target"
+          grep -qFx "EGIT_COMMIT=\"${COMMIT}\"" "$target" \
+            || { echo "::error::Could not update EGIT_COMMIT"; exit 1; }
+          git add -- "$target"
+          git commit -m "net-im/freshgram-desktop: bump to ${VERSION}"
+          git pull --rebase origin bot
+          git push origin HEAD:bot
+
+      - name: Trigger Gentoo manifest workflow
+        if: steps.compare.outputs.newer == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/workflows/update-freshgram.yml/dispatches \
+            -f ref=bot
