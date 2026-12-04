@@ -271,6 +271,16 @@ src_configure() {
 		)
 	fi
 
+	# Base64 ed25519 public key verifying the downloadable plugin runtime
+	# index. Upstream injects it from CI only and does not publish it in the
+	# repository; without it, plugin downloads are refused at runtime.
+	# Set MY_FRESHGRAM_RUNTIME_KEY in /etc/portage/env/net-im/freshgram-desktop
+	if [[ -n ${MY_FRESHGRAM_RUNTIME_KEY} ]]; then
+		mycmakeargs+=( -DFRESHGRAM_RUNTIME_KEY="${MY_FRESHGRAM_RUNTIME_KEY}" )
+	else
+		ewarn "MY_FRESHGRAM_RUNTIME_KEY is not set: plugin downloads will not work"
+	fi
+
 	cmake_src_configure
 }
 
