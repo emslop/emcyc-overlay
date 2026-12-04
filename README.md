@@ -27,3 +27,17 @@ sync-branch = main
 ```sh
 emerge --sync emcyc
 ```
+
+## Notices
+
+Package-specific caveats, known issues and unusual build requirements.
+
+### net-im/freshgram-desktop
+
+**`translation` and `recognition` crash at runtime with clang and ThinLTO.** Builds with `USE="translation recognition"` compiled by clang with ThinLTO crash at runtime. The cause has not been investigated. Building with both flags disabled works:
+
+```sh
+echo "net-im/freshgram-desktop -translation -recognition" >> /etc/portage/package.use/freshgram-desktop
+```
+
+**Network access is required while fetching sources.** Upstream does not ship a source tarball with its submodules, so the ebuild fetches the release commit with `git-r3`. This is tracked upstream in [Snowy-Fluffy/freshGram#55](https://github.com/Snowy-Fluffy/freshGram/issues/55).
