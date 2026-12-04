@@ -30,7 +30,7 @@ emerge --sync emcyc
 
 ## Notices
 
-Package-specific caveats, known issues and unusual build requirements. Add a subsection per package.
+Package-specific caveats, known issues and unusual build requirements.
 
 ### net-im/freshgram-desktop
 
