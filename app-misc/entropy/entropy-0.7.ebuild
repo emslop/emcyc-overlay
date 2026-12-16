@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cargo toolchain-funcs udev xdg
+inherit cargo desktop toolchain-funcs udev xdg
 
 DESCRIPTION="Desktop app for configuring Vial-QMK and Vial-RMK programmable keyboards"
 HOMEPAGE="https://entropy.tools https://github.com/ergohaven/entropy"
