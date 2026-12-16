@@ -19,7 +19,10 @@ RDEPEND="
 	>=sys-libs/glibc-2.39
 	dev-db/sqlite:3
 	dev-libs/glib:2
-	dev-libs/openssl:0/3
+	|| (
+		dev-libs/openssl-compat:3
+		dev-libs/openssl:0/3
+	)
 	dev-libs/wayland
 	media-libs/vulkan-loader
 	net-libs/glib-networking
