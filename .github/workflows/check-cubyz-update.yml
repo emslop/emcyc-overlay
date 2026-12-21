@@ -61,6 +61,33 @@ jobs:
           git pull --rebase origin bot
           git push origin HEAD:bot
 
+      # Runs on every check so the generated block is also repaired when the version is unchanged.
+      - name: Refresh Zig dependency block
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          file=$(find games-action/cubyz -maxdepth 1 \
+            -name 'cubyz-*.ebuild' ! -name 'cubyz-9999.ebuild' \
+            | sort -V | tail -1)
+          [[ -n "$file" ]] || { echo "::error::No versioned ebuild found"; exit 1; }
+          version=${file##*/cubyz-}
+          version=${version%.ebuild}
+          version=${version%%-r*}
+
+          python3 .github/scripts/update-cubyz.py --version "$version" --ebuild "$file"
+
+          git add -- "$file"
+          if git diff --cached --quiet -- "$file"; then
+            echo "Zig dependency block is already up to date"
+            exit 0
+          fi
+          git commit -m "games-action/cubyz: refresh Zig dependencies"
+          git pull --rebase origin bot
+          git push origin HEAD:bot
+
       # Also repair missing/stale manifests when the version is unchanged.
       - name: Trigger Gentoo manifest workflow
         env:
