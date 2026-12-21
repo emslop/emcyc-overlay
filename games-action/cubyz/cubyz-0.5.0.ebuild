@@ -46,8 +46,10 @@ QA_FLAGS_IGNORED="usr/share/cubyz/bin/cubyz"
 src_unpack() {
 	unpack "${P}.tar.gz"
 
-	local h tmp entries
-	mkdir -p "${WORKDIR}/zig-pkgs" || die
+	# Zig 0.17 rejects packages with `.path` dependencies when --system is an
+	# absolute path, so the package directory lives inside the build root.
+	local h tmp entries pkgs="${S}/zig-pkgs"
+	mkdir -p "${pkgs}" || die
 	for h in "${ZIG_DEPS[@]}"; do
 		tmp="${WORKDIR}/zig-unpack/${h}"
 		mkdir -p "${tmp}" || die
@@ -55,9 +57,9 @@ src_unpack() {
 		# Zig strips a single top-level directory; mirror that.
 		entries=( "${tmp}"/* )
 		if [[ ${#entries[@]} -eq 1 && -d ${entries[0]} ]]; then
-			mv "${entries[0]}" "${WORKDIR}/zig-pkgs/${h}" || die
+			mv "${entries[0]}" "${pkgs}/${h}" || die
 		else
-			mv "${tmp}" "${WORKDIR}/zig-pkgs/${h}" || die
+			mv "${tmp}" "${pkgs}/${h}" || die
 		fi
 	done
 }
@@ -67,7 +69,7 @@ src_compile() {
 	export ZIG_LOCAL_CACHE_DIR="${T}/zig-local-cache"
 
 	zig build -Doptimize=ReleaseFast -Drelease=true \
-		--system "${WORKDIR}/zig-pkgs" \
+		--system zig-pkgs \
 		-j"$(makeopts_jobs)" \
 		|| die "zig build failed"
 }
