@@ -10,9 +10,9 @@ HOMEPAGE="https://github.com/mlhher/late-cli"
 SRC_URI="https://github.com/mlhher/late-cli/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"
 S="${WORKDIR}/late-cli-${PV}"
 
-# Business Source License 1.1, converts to GPL-2+ on 2030-02-21. The license
-# list of bundled Go modules is approximate and should be audited.
-LICENSE="BSL-1.1 Apache-2.0 BSD BSD-2 ISC MIT"
+# Business Source License 1.1 (BUSL-1.1), converts to GPL-2+ on 2030-02-21.
+# The license list of bundled Go modules is approximate and should be audited.
+LICENSE="BUSL-1.1 Apache-2.0 BSD BSD-2 ISC MIT"
 SLOT="0"
 KEYWORDS="~amd64"
 
